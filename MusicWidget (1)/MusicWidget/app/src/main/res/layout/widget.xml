@@ -1,8 +1,0 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
-  <ImageView android:id="@+id/canvas" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="Now playing"/>
-  <LinearLayout android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
-    <FrameLayout android:id="@+id/prev" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="prev"/>
-    <FrameLayout android:id="@+id/play" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="play"/>
-    <FrameLayout android:id="@+id/next" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="next"/>
-  </LinearLayout>
-</FrameLayout>
