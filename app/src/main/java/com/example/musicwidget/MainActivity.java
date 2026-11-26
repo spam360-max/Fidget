@@ -11,6 +11,7 @@ import android.graphics.*;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.service.notification.NotificationListenerService;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.*;
@@ -23,6 +24,8 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private LinearLayout library;
     private float density;
+    private TextView status;
+    private boolean prompted;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -30,8 +33,9 @@ public class MainActivity extends Activity {
         LinearLayout root = column();
         int pad = (int) (16 * density);
         root.setPadding(pad, pad, pad, pad);
-        root.addView(button("Allow notification access", v ->
-            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        status = new TextView(this);
+        root.addView(status);
+        root.addView(button("Set up notification access", v -> showAccessPrompt()));
         root.addView(button("Import widget JSON", v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
@@ -48,6 +52,54 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         showLibrary();
+        boolean granted = hasAccess();
+        status.setText(granted ? "Notification access: ON" : "Notification access: OFF");
+        if (granted) {
+            // Some phones don't reconnect the listener by themselves.
+            if (MediaListener.instance == null)
+                NotificationListenerService.requestRebind(
+                    new ComponentName(this, MediaListener.class));
+        } else if (!prompted) {
+            prompted = true;
+            showAccessPrompt();
+        }
+    }
+
+    private boolean hasAccess() {
+        String enabled = Settings.Secure.getString(getContentResolver(),
+            "enabled_notification_listeners");
+        if (enabled == null) return false;
+        ComponentName mine = new ComponentName(this, MediaListener.class);
+        for (String entry : enabled.split(":"))
+            if (mine.equals(ComponentName.unflattenFromString(entry))) return true;
+        return false;
+    }
+
+    /** Only the user can grant this, so the prompt links to the two settings screens. */
+    private void showAccessPrompt() {
+        new AlertDialog.Builder(this)
+            .setTitle("Notification access")
+            .setMessage("Music Widget needs this to show your music and use the controls.\n\n"
+                + "1. Tap Notification access and try to turn on Music Widget.\n"
+                + "2. If it is blocked, come back, tap App info, and choose "
+                + "Allow restricted settings (it may be in a top-right menu).\n"
+                + "3. Try Notification access again.")
+            .setPositiveButton("Notification access", (d, w) ->
+                open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
+            .setNeutralButton("App info", (d, w) ->
+                open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null))))
+            .setNegativeButton("Later", null)
+            .show();
+    }
+
+    private void open(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "Open this screen from your phone's Settings",
+                Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showLibrary() {
