@@ -121,7 +121,11 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 name.setText("Can't preview this widget: " + e.getMessage());
             }
-            library.addView(button("Add to home screen", v -> addToHome(key)));
+            library.addView(button("Add to home screen", v -> new AlertDialog.Builder(this)
+                .setTitle("Choose a size (width x height)")
+                .setItems(MusicWidgetProvider.SIZE_NAMES,
+                    (d, which) -> addToHome(key, MusicWidgetProvider.SIZES[which]))
+                .show()));
             LinearLayout row = new LinearLayout(this);
             row.addView(button("Edit", v -> startActivity(
                 new Intent(this, EditorActivity.class).putExtra("key", key))),
@@ -144,7 +148,7 @@ public class MainActivity extends Activity {
         return bitmap;
     }
 
-    private void addToHome(String key) {
+    private void addToHome(String key, Class<?> size) {
         DesignStore.setDefault(this, key);
         AppWidgetManager manager = getSystemService(AppWidgetManager.class);
         if (manager.isRequestPinAppWidgetSupported()) {
@@ -154,12 +158,12 @@ public class MainActivity extends Activity {
             Intent done = new Intent(this, PinReceiver.class)
                 .setData(Uri.parse("musicwidget://pin/" + key))
                 .putExtra("key", key);
-            if (manager.requestPinAppWidget(new ComponentName(this, MusicWidgetProvider.class),
+            if (manager.requestPinAppWidget(new ComponentName(this, size),
                     null, PendingIntent.getBroadcast(this, 0, done, flags))) return;
         }
         new AlertDialog.Builder(this)
             .setMessage("Your home screen can't add it from here. Long-press an empty spot, "
-                + "tap Widgets, and add Music Widget. It will use this design.")
+                + "tap Widgets, open Music Widget and pick a size. It will use this design.")
             .setPositiveButton("OK", null).show();
     }
 

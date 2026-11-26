@@ -11,6 +11,8 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -45,6 +47,17 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    static final Class<?>[] SIZES = {Widget2x1.class, Widget2x2.class, Widget4x1.class,
+        MusicWidgetProvider.class, Widget4x3.class, Widget4x4.class};
+    static final String[] SIZE_NAMES = {"2 x 1", "2 x 2", "4 x 1", "4 x 2", "4 x 3", "4 x 4"};
+
+    private static List<Integer> allIds(Context c, AppWidgetManager manager) {
+        List<Integer> ids = new ArrayList<>();
+        for (Class<?> size : SIZES)
+            for (int id : manager.getAppWidgetIds(new ComponentName(c, size))) ids.add(id);
+        return ids;
+    }
+
     static void redraw(Context c) {
         if (MediaListener.instance != null) MediaListener.instance.refresh(true);
         else draw(c, new NowPlaying());
@@ -52,9 +65,8 @@ public class MusicWidgetProvider extends AppWidgetProvider {
 
     static void draw(Context c, NowPlaying now) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(c, MusicWidgetProvider.class));
         float density = c.getResources().getDisplayMetrics().density;
-        for (int id : ids) {
+        for (int id : allIds(c, manager)) {
             try {
                 JSONObject design = DesignStore.forWidget(c, id);
                 Bundle o = manager.getAppWidgetOptions(id);
@@ -63,9 +75,12 @@ public class MusicWidgetProvider extends AppWidgetProvider {
                     : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH);
                 int hDp = o.getInt(portrait ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
                     : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+                float baseW = (float) design.getDouble("width");
+                float baseH = (float) design.getDouble("height");
+                float viewW = (wDp > 0 ? wDp : baseW) * density;
+                float viewH = (hDp > 0 ? hDp : baseH) * density;
+                design = Fit.toShape(design, viewW, viewH);
                 float dw = (float) design.getDouble("width"), dh = (float) design.getDouble("height");
-                float viewW = (wDp > 0 ? wDp : dw) * density;
-                float viewH = (hDp > 0 ? hDp : dh) * density;
 
                 // Cap the bitmap size: oversized widget bitmaps are rejected by Android.
                 float k = Math.min(1, 800 / Math.max(viewW, viewH));

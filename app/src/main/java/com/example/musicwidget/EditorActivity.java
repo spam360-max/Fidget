@@ -95,6 +95,9 @@ public class EditorActivity extends Activity {
     private void show(int index) {
         selected = index;
         options.removeAllViews();
+        check("Fill the whole widget (all parts)", design.optBoolean("fillWidget", true), on -> {
+            try { design.put("fillWidget", on); } catch (JSONException ignored) { }
+        });
         JSONObject l = design.optJSONArray("layers").optJSONObject(index);
         String type = l.optString("type");
         slider("Width", 8, 500, l.optDouble("w"), v -> put(l, "w", v));

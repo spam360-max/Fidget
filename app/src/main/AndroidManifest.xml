@@ -7,9 +7,29 @@
             </intent-filter>
         </activity>
         <activity android:name=".EditorActivity" android:label="Edit widget" android:exported="false"/>
-        <receiver android:name=".MusicWidgetProvider" android:exported="false">
+        <receiver android:name=".MusicWidgetProvider" android:label="Music 4 x 2" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+        </receiver>
+        <receiver android:name=".Widget2x1" android:label="Music 2 x 1" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_2x1"/>
+        </receiver>
+        <receiver android:name=".Widget2x2" android:label="Music 2 x 2" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_2x2"/>
+        </receiver>
+        <receiver android:name=".Widget4x1" android:label="Music 4 x 1" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_4x1"/>
+        </receiver>
+        <receiver android:name=".Widget4x3" android:label="Music 4 x 3" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_4x3"/>
+        </receiver>
+        <receiver android:name=".Widget4x4" android:label="Music 4 x 4" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_4x4"/>
         </receiver>
         <receiver android:name=".PinReceiver" android:exported="false"/>
         <service android:name=".MediaListener" android:exported="true"
