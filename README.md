@@ -12,13 +12,13 @@
 Android Studio also works: open the folder and press Run.
 
 ## Set up
-Open the app, allow notification access, import your JSON (the first design is
-built in), then add the widget from your home screen. If Android blocks notification
+Open the app and allow notification access. Import JSON files if you like, then tap
+"Add to home screen" under a widget. If Android blocks notification
 access: Settings > Apps > Music Widget > menu > Allow restricted settings.
 
 ## Editor
 Tap "Edit widget". Tap a part to select it, drag to move, drag the pink dot to resize,
-then press Save. Importing a new JSON file replaces your edits.
+then press Save. Each widget in the library is edited separately.
 
 ## Fonts
 Add `heading.ttf` and `body.ttf` to `app/src/main/assets/fonts/`.

@@ -19,6 +19,10 @@ public class MusicWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { redraw(c); }
 
+    @Override public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) DesignStore.unbind(c, id);
+    }
+
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) {
         redraw(c);
     }
@@ -52,7 +56,7 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         float density = c.getResources().getDisplayMetrics().density;
         for (int id : ids) {
             try {
-                JSONObject design = DesignStore.load(c);
+                JSONObject design = DesignStore.forWidget(c, id);
                 Bundle o = manager.getAppWidgetOptions(id);
                 boolean portrait = c.getResources().getConfiguration().orientation == 1;
                 int wDp = o.getInt(portrait ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH

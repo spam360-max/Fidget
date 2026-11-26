@@ -1,7 +1,6 @@
 package com.example.musicwidget;
 
 import android.app.Activity;
-import android.graphics.*;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
@@ -20,12 +19,14 @@ public class EditorActivity extends Activity {
     private LinearLayout options;
     private Spinner picker;
     private int selected = 0;
+    private String key;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         try {
             String draft = state == null ? null : state.getString("draft");
-            design = draft != null ? new JSONObject(draft) : DesignStore.load(this);
+            key = getIntent().getStringExtra("key");
+            design = draft != null ? new JSONObject(draft) : DesignStore.load(this, key);
             if (state != null) selected = state.getInt("selected");
             build();
         } catch (Exception e) {
@@ -46,7 +47,7 @@ public class EditorActivity extends Activity {
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
 
-        preview = new EditorView(this, design, previewSong(), new EditorView.Listener() {
+        preview = new EditorView(this, design, NowPlaying.preview(), new EditorView.Listener() {
             @Override public void onSelected(int index) { picker.setSelection(index); show(index); }
             @Override public void onResized() { show(selected); }
         });
@@ -70,7 +71,7 @@ public class EditorActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.addView(button("Save", v -> {
             try {
-                DesignStore.save(this, design.toString());
+                DesignStore.save(this, key, design.toString());
                 MusicWidgetProvider.redraw(this);
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
                 finish();
@@ -78,14 +79,8 @@ public class EditorActivity extends Activity {
                 Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }), new LinearLayout.LayoutParams(0, -2, 1));
-        buttons.addView(button("Reset to built-in", v -> new android.app.AlertDialog.Builder(this)
-            .setMessage("Replace your saved design with the built-in one?")
-            .setPositiveButton("Reset", (d, w) -> {
-                DesignStore.reset(this);
-                MusicWidgetProvider.redraw(this);
-                finish();
-            })
-            .setNegativeButton("Cancel", null).show()), new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(button("Cancel", v -> finish()),
+            new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(buttons);
         setContentView(root);
         if (names.length > 0) choose(Math.min(selected, names.length - 1));
@@ -133,24 +128,6 @@ public class EditorActivity extends Activity {
     private void put(JSONObject l, String key, Object value) {
         try { l.put(key, value); } catch (JSONException ignored) { }
         preview.invalidate();
-    }
-
-    /** The current song, or a sample so colors can be previewed with nothing playing. */
-    private NowPlaying previewSong() {
-        NowPlaying now = MediaListener.instance == null ? new NowPlaying()
-            : NowPlaying.from(MediaListener.instance.current());
-        if (now.art == null) {
-            now.art = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(now.art);
-            c.drawColor(0xFFB8BEA6);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(0xFF7F8C6A);
-            c.drawCircle(150, 150, 80, p);
-            now.title = "Sage Water";
-            now.artist = "Lumen";
-            now.progress = 0.3f;
-        }
-        return now;
     }
 
     private LinearLayout column() {

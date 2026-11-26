@@ -1,6 +1,8 @@
 package com.example.musicwidget;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
@@ -11,6 +13,22 @@ class NowPlaying {
     String artist = "";
     Bitmap art;
     float progress;
+
+    /** The current song, or a sample so previews work with nothing playing. */
+    static NowPlaying preview() {
+        NowPlaying n = from(MediaListener.instance == null ? null : MediaListener.instance.current());
+        if (n.art != null) return n;
+        n.art = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(n.art);
+        c.drawColor(0xFFB8BEA6);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF7F8C6A);
+        c.drawCircle(150, 150, 80, p);
+        n.title = "Sage Water";
+        n.artist = "Lumen";
+        n.progress = 0.3f;
+        return n;
+    }
 
     static NowPlaying from(MediaController c) {
         NowPlaying n = new NowPlaying();
