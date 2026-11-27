@@ -27,7 +27,7 @@ import org.json.JSONObject;
 /** The widget library: preview, add to home screen, edit and delete. */
 public class MainActivity extends Activity {
     private LinearLayout library;
-    private float density;
+    private Button setup;
     private TextView status;
     private boolean prompted;
     private String exportKey;
@@ -35,23 +35,23 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) exportKey = state.getString("exportKey");
-        density = getResources().getDisplayMetrics().density;
-        LinearLayout root = column();
-        int pad = (int) (16 * density);
+        LinearLayout root = Ui.column(this);
+        int pad = Ui.dp(this, 18);
         root.setPadding(pad, pad, pad, pad);
-        status = new TextView(this);
-        root.addView(status);
-        root.addView(button("Set up notification access", v -> showAccessPrompt()));
-        root.addView(button("Import widget JSON", v -> startActivityForResult(
+        root.addView(Ui.text(this, "Music Widget", 28, Ui.TEXT));
+        status = Ui.text(this, "", 13, Ui.MUTED);
+        root.addView(status, Ui.gap(this, 4));
+        setup = Ui.button(this, "Set up notification access", false, v -> showAccessPrompt());
+        root.addView(setup, Ui.gap(this, 12));
+        root.addView(Ui.button(this, "+  Import widget JSON", true, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 1)));
-        library = column();
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 1)), Ui.gap(this, 14));
+        library = Ui.column(this);
         root.addView(library);
         ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
         scroll.addView(root);
-        setContentView(scroll);
+        Ui.setScreen(this, scroll);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -64,7 +64,9 @@ public class MainActivity extends Activity {
         super.onResume();
         showLibrary();
         boolean granted = hasAccess();
-        status.setText(granted ? "Notification access: ON" : "Notification access: OFF");
+        status.setText(granted ? "\u25CF  Notification access: ON" : "\u25CB  Notification access: OFF");
+        status.setTextColor(granted ? Ui.LIME : Ui.MUTED);
+        setup.setVisibility(granted ? View.GONE : View.VISIBLE);
         if (granted) {
             // Some phones don't reconnect the listener by themselves.
             if (MediaListener.instance == null)
@@ -118,35 +120,40 @@ public class MainActivity extends Activity {
         List<String> keys = DesignStore.list(this);
         NowPlaying song = NowPlaying.preview(this);
         for (String key : keys) {
-            TextView name = new TextView(this);
-            name.setTextSize(18);
-            name.setPadding(0, (int) (24 * density), 0, (int) (8 * density));
-            library.addView(name);
+            LinearLayout card = Ui.column(this);
+            card.setBackground(Ui.glass(this, 24));
+            int pad = Ui.dp(this, 14);
+            card.setPadding(pad, pad, pad, pad);
+            library.addView(card, Ui.gap(this, 16));
+            TextView name = Ui.text(this, "", 17, Ui.TEXT);
+            card.addView(name);
             try {
                 JSONObject design = DesignStore.load(this, key);
                 name.setText(design.optString("name", "Widget"));
                 ImageView image = new ImageView(this);
                 image.setImageBitmap(render(design, song));
                 image.setAdjustViewBounds(true);
-                library.addView(image, new LinearLayout.LayoutParams(-1, -2));
+                card.addView(image, Ui.gap(this, 12));
             } catch (Exception e) {
                 name.setText("Can't preview this widget: " + e.getMessage());
             }
-            library.addView(button("Add to home screen", v -> new AlertDialog.Builder(this)
-                .setTitle("Choose a size (width x height)")
-                .setItems(MusicWidgetProvider.SIZE_NAMES,
-                    (d, which) -> addToHome(key, MusicWidgetProvider.SIZES[which]))
-                .show()));
-            library.addView(button("Tap opens: " + appName(key), v -> chooseApp(key)));
-            library.addView(button("Export", v -> startExport(key)));
+            card.addView(Ui.button(this, "Add to home screen", true,
+                v -> new AlertDialog.Builder(this)
+                    .setTitle("Choose a size (width x height)")
+                    .setItems(MusicWidgetProvider.SIZE_NAMES,
+                        (d, which) -> addToHome(key, MusicWidgetProvider.SIZES[which]))
+                    .show()), Ui.gap(this, 12));
+            card.addView(Ui.button(this, "Tap opens: " + appName(key), false,
+                v -> chooseApp(key)), Ui.gap(this, 8));
             LinearLayout row = new LinearLayout(this);
-            row.addView(button("Edit", v -> startActivity(
-                new Intent(this, EditorActivity.class).putExtra("key", key))),
-                new LinearLayout.LayoutParams(0, -2, 1));
-            Button delete = button("Delete", v -> confirmDelete(key));
+            row.addView(Ui.button(this, "Edit", false, v -> startActivity(
+                new Intent(this, EditorActivity.class).putExtra("key", key))), Ui.cell(this));
+            row.addView(Ui.button(this, "Export", false, v -> startExport(key)), Ui.cell(this));
+            Button delete = Ui.button(this, "Delete", false, v -> confirmDelete(key));
             delete.setEnabled(keys.size() > 1);
-            row.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
-            library.addView(row);
+            delete.setAlpha(keys.size() > 1 ? 1 : 0.35f);
+            row.addView(delete, Ui.cell(this));
+            card.addView(row, Ui.gap(this, 8));
         }
     }
 
@@ -276,18 +283,5 @@ public class MainActivity extends Activity {
         showLibrary();
         Toast.makeText(this, error == null ? "Imported " + added
             : "Imported " + added + ". A file failed: " + error, Toast.LENGTH_LONG).show();
-    }
-
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private Button button(String text, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setOnClickListener(click);
-        return b;
     }
 }

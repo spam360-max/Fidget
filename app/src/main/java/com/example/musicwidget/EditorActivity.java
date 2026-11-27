@@ -1,23 +1,27 @@
 package com.example.musicwidget;
 
 import android.app.Activity;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 public class EditorActivity extends Activity {
-    private static final String[] COLOR_NAMES = {"Fixed (original color)", "Complementary",
+    private static final String[] COLOR_NAMES = {"Custom (your color)", "Complementary",
         "Secondary", "Dominant", "Black or white (most readable)"};
     private static final String[] COLOR_RULES = {"", "complement", "secondary", "dominant", "contrast"};
 
     private JSONObject design;
     private EditorView preview;
     private LinearLayout options;
-    private Spinner picker;
+    private LinearLayout chips;
     private int selected = 0;
     private String key;
 
@@ -41,65 +45,135 @@ public class EditorActivity extends Activity {
         out.putInt("selected", selected);
     }
 
+    private final List<Button> tabs = new ArrayList<>();
+
     private void build() throws JSONException {
-        LinearLayout root = column();
-        root.setFitsSystemWindows(true);
-        int pad = (int) (12 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        LinearLayout root = Ui.column(this);
+        int pad = Ui.dp(this, 12);
+        root.setPadding(pad, Ui.dp(this, 6), pad, Ui.dp(this, 6));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.addView(Ui.button(this, "Cancel", false, v -> finish()), Ui.cell(this));
+        bar.addView(Ui.button(this, "Fit view", false, v -> preview.resetZoom()), Ui.cell(this));
+        bar.addView(Ui.button(this, "Save", true, v -> save()), Ui.cell(this));
+        root.addView(bar);
 
         preview = new EditorView(this, design, NowPlaying.preview(this), new EditorView.Listener() {
-            @Override public void onSelected(int index) { picker.setSelection(index); show(index); }
+            @Override public void onSelected(int index) { choose(index); }
             @Override public void onResized() { show(selected); }
         });
-        root.addView(preview);
+        preview.setBackground(Ui.glass(this, 22));
+        preview.setClipToOutline(true);
+        // The canvas and the options share the remaining height equally.
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(-1, 0, 1);
+        half.topMargin = Ui.dp(this, 8);
+        root.addView(preview, half);
+        root.addView(Ui.text(this, "Pinch to zoom. Use two fingers to move the view.", 12, Ui.MUTED),
+            Ui.gap(this, 4));
 
         JSONArray layers = design.getJSONArray("layers");
-        String[] names = new String[layers.length()];
-        for (int i = 0; i < names.length; i++) {
-            JSONObject l = layers.getJSONObject(i);
-            names[i] = l.optString("id", l.optString("type"));
-        }
-        picker = spinner(names, selected, this::choose);
-        root.addView(picker);
-
-        // Only the options scroll, so the preview stays in view.
-        options = column();
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(options);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.addView(button("Save", v -> {
-            try {
-                DesignStore.save(this, key, design.toString());
-                MusicWidgetProvider.redraw(this);
-                Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
-                finish();
-            } catch (JSONException e) {
-                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        chips = new LinearLayout(this);
+        tabs.clear();
+        // Index -1 is the background; the rest match the design's layers.
+        for (int i = -1; i < layers.length(); i++) {
+            final int index = i;
+            String name = "background";
+            if (i >= 0) {
+                JSONObject l = layers.getJSONObject(i);
+                name = l.optString("id", l.optString("type"));
             }
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        buttons.addView(button("Cancel", v -> finish()),
-            new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(buttons);
-        setContentView(root);
-        if (names.length > 0) choose(Math.min(selected, names.length - 1));
+            Button tab = Ui.button(this, name, false, v -> choose(index));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.rightMargin = Ui.dp(this, 6);
+            chips.addView(tab, p);
+            tabs.add(tab);
+        }
+        HorizontalScrollView sideways = new HorizontalScrollView(this);
+        sideways.setHorizontalScrollBarEnabled(false);
+        sideways.addView(chips);
+        root.addView(sideways, Ui.gap(this, 6));
+
+        options = Ui.column(this);
+        options.setPadding(pad, pad, pad, pad);
+        // Takes focus so the HEX field doesn't open the keyboard by itself.
+        options.setFocusableInTouchMode(true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(Ui.glass(this, 22));
+        scroll.setClipToOutline(true);
+        scroll.addView(options);
+        LinearLayout.LayoutParams other = new LinearLayout.LayoutParams(-1, 0, 1);
+        other.topMargin = Ui.dp(this, 8);
+        root.addView(scroll, other);
+        Ui.setScreen(this, root);
+        choose(Math.max(-1, Math.min(selected, layers.length() - 1)));
+    }
+
+    private void save() {
+        try {
+            DesignStore.save(this, key, design.toString());
+            MusicWidgetProvider.redraw(this);
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+            finish();
+        } catch (JSONException e) {
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void choose(int index) {
+        for (int i = 0; i < tabs.size(); i++) {
+            boolean on = i - 1 == index;
+            tabs.get(i).setTextColor(on ? Ui.LIME : Ui.MUTED);
+        }
         preview.select(index);
         show(index);
     }
 
-    /** Rebuilds the option controls for one layer. */
+    /** Rebuilds the option controls for one layer, or for the background. */
     private void show(int index) {
         selected = index;
         options.removeAllViews();
         check("Fill the whole widget (all parts)", design.optBoolean("fillWidget", true), on -> {
             try { design.put("fillWidget", on); } catch (JSONException ignored) { }
         });
+        if (index < 0) {
+            showBackground();
+            return;
+        }
         JSONObject l = design.optJSONArray("layers").optJSONObject(index);
         String type = l.optString("type");
+        if (!type.equals("album")) {
+            heading("Color");
+            colorRow(Renderer.color(l.optString("color"), Color.BLACK), color -> {
+                // A picked color replaces any color taken from the album cover.
+                put(l, "color", HexColor.format(color));
+                put(l, "colorMode", "fixed");
+                show(selected);
+            });
+            if (type.equals("progress")) {
+                label("Track color (behind the progress)");
+                int track = Renderer.color(l.optString("trackColor"), 0x1F000000);
+                colorRow(track, color -> {
+                    // Keep the track as see-through as it was.
+                    put(l, "trackColor", "rgba(" + Color.red(color) + "," + Color.green(color) + ","
+                        + Color.blue(color) + "," + Color.alpha(track) / 255f + ")");
+                    show(selected);
+                });
+            }
+            label("Color source");
+            int current = 0;
+            if (l.optString("colorMode").equals("art"))
+                for (int i = 1; i < COLOR_RULES.length; i++)
+                    if (COLOR_RULES[i].equals(l.optString("colorRule", "complement"))) current = i;
+            options.addView(spinner(COLOR_NAMES, current, i -> {
+                put(l, "colorMode", i == 0 ? "fixed" : "art");
+                if (i > 0) put(l, "colorRule", COLOR_RULES[i]);
+                show(selected);
+            }));
+            if (current > 0)
+                check("Adjust color to stay readable", l.optBoolean("readable", true),
+                    on -> put(l, "readable", on));
+        }
+        heading("Size and style");
         slider("Width", 8, 500, l.optDouble("w"), v -> put(l, "w", v));
         slider("Height", 2, 300, l.optDouble("h"), v -> put(l, "h", v));
         if (type.equals("text"))
@@ -113,19 +187,38 @@ public class EditorActivity extends Activity {
             slider("Icon size (0 = automatic)", 0, 64, l.optDouble("iconSize", 0), v -> put(l, "iconSize", v));
         }
         slider("Opacity %", 0, 100, l.optDouble("opacity", 1) * 100, v -> put(l, "opacity", v / 100));
-        if (!type.equals("album")) {
-            label("Color from album cover");
-            int current = 0;
-            if (l.optString("colorMode").equals("art"))
-                for (int i = 1; i < COLOR_RULES.length; i++)
-                    if (COLOR_RULES[i].equals(l.optString("colorRule", "complement"))) current = i;
-            options.addView(spinner(COLOR_NAMES, current, i -> {
-                put(l, "colorMode", i == 0 ? "fixed" : "art");
-                if (i > 0) put(l, "colorRule", COLOR_RULES[i]);
-            }));
-            check("Adjust color to stay readable", l.optBoolean("readable", true),
-                on -> put(l, "readable", on));
-        }
+    }
+
+    private void showBackground() {
+        JSONObject bg = design.optJSONObject("background");
+        heading("Background color");
+        colorRow(Renderer.color(bg.optString("color"), Color.WHITE), color -> {
+            put(bg, "color", HexColor.format(color));
+            put(bg, "useGradient", false);
+            show(selected);
+        });
+        label("Visible only where the album art doesn't cover it.");
+        slider("Corner roundness", 0, 80, bg.optDouble("radius", 0), v -> put(bg, "radius", v));
+    }
+
+    /** A swatch that opens the picker, a HEX field and an Apply button. */
+    private void colorRow(int color, IntConsumer apply) {
+        LinearLayout row = new LinearLayout(this);
+        View swatch = new View(this);
+        swatch.setBackground(ColorPicker.dot(this, color | 0xFF000000));
+        swatch.setContentDescription("Open color picker");
+        swatch.setOnClickListener(v -> ColorPicker.show(this, color | 0xFF000000, apply));
+        row.addView(swatch, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        EditText hex = ColorPicker.hexField(this, color);
+        row.addView(hex, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(Ui.button(this, "Apply", false, v -> {
+            Integer typed = HexColor.parse(hex.getText().toString());
+            if (typed == null) hex.setError("Enter a HEX code such as #C6FF3D");
+            else apply.accept(typed);
+        }));
+        options.addView(row, Ui.gap(this, 6));
+        options.addView(Ui.button(this, "Open color picker", false,
+            v -> ColorPicker.show(this, color | 0xFF000000, apply)), Ui.gap(this, 6));
     }
 
     private void put(JSONObject l, String key, Object value) {
@@ -133,24 +226,14 @@ public class EditorActivity extends Activity {
         preview.invalidate();
     }
 
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
+    private void heading(String text) {
+        options.addView(Ui.text(this, text, 17, Ui.LIME), Ui.gap(this, 14));
     }
 
     private TextView label(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        options.addView(t);
+        TextView t = Ui.text(this, text, 13, Ui.MUTED);
+        options.addView(t, Ui.gap(this, 10));
         return t;
-    }
-
-    private Button button(String text, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setOnClickListener(click);
-        return b;
     }
 
     private void slider(String name, int min, int max, double value, DoubleConsumer change) {
@@ -169,6 +252,8 @@ public class EditorActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.LIME));
+        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.LIME));
         options.addView(bar);
     }
 
@@ -189,8 +274,7 @@ public class EditorActivity extends Activity {
         final int[] last = {start};
         s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
-                if (i == last[0] && s != picker) return;
-                if (i == last[0] && i == selected) return;
+                if (i == last[0]) return;
                 last[0] = i;
                 change.accept(i);
             }

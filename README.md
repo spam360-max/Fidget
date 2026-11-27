@@ -22,3 +22,7 @@ then press Save. Each widget in the library is edited separately.
 
 ## Fonts
 Add `heading.ttf` and `body.ttf` to `app/src/main/assets/fonts/`.
+
+## Updates without reinstalling
+Add repository secrets SIGNING_KEY and SIGNING_PASSWORD (Settings > Secrets and
+variables > Actions). Keep the same values for every build. Never commit the key.

@@ -1,4 +1,8 @@
 plugins { id 'com.android.application' }
+
+// Set by the GitHub workflow from your repository secrets.
+def keyFile = System.getenv('SIGNING_KEY_FILE')
+
 android {
     namespace 'com.example.musicwidget'
     compileSdk 35
@@ -6,8 +10,20 @@ android {
         applicationId 'com.example.musicwidget'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        // Goes up with every GitHub build.
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    signingConfigs {
+        debug {
+            if (keyFile) {
+                storeFile file(keyFile)
+                storeType 'pkcs12'
+                storePassword System.getenv('SIGNING_PASSWORD')
+                keyAlias 'musicwidget'
+                keyPassword System.getenv('SIGNING_PASSWORD')
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

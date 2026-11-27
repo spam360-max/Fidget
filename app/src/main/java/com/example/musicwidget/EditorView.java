@@ -19,7 +19,8 @@ class EditorView extends View {
     private final float density;
     private int selected = 0;
     private float scale = 1, originX, originY, lastX, lastY;
-    private boolean moving, resizing;
+    private boolean moving, resizing, dragging, pinched;
+    private float zoom = 1, panX, panY, span, focusX, focusY, downX, downY;
 
     EditorView(Context c, JSONObject design, NowPlaying preview, Listener listener) {
         super(c);
@@ -31,10 +32,19 @@ class EditorView extends View {
 
     void select(int index) { selected = index; invalidate(); }
 
-    @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int w = MeasureSpec.getSize(widthSpec);
-        float ratio = (float) (design.optDouble("height", 1) / design.optDouble("width", 1));
-        setMeasuredDimension(w, Math.round((w - 32 * density) * ratio + 32 * density));
+    void resetZoom() {
+        zoom = 1;
+        panX = panY = 0;
+        invalidate();
+    }
+
+    /** Fits the design in the view, then applies the user's zoom and pan. */
+    private void placeCanvas() {
+        float w = (float) design.optDouble("width", 1), h = (float) design.optDouble("height", 1);
+        float margin = 14 * density;
+        scale = Math.min((getWidth() - 2 * margin) / w, (getHeight() - 2 * margin) / h) * zoom;
+        originX = (getWidth() - w * scale) / 2 + panX;
+        originY = (getHeight() - h * scale) / 2 + panY;
     }
 
     private JSONObject layer() {
@@ -48,9 +58,7 @@ class EditorView extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float margin = 16 * density;
-        scale = (getWidth() - 2 * margin) / (float) design.optDouble("width", 1);
-        originX = originY = margin;
+        placeCanvas();
         canvas.save();
         canvas.translate(originX, originY);
         canvas.scale(scale, scale);
@@ -67,7 +75,7 @@ class EditorView extends View {
             originX + b.right * scale, originY + b.bottom * scale);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2 * density);
-        paint.setColor(0xFFFF4081);
+        paint.setColor(Ui.LIME);
         canvas.drawRect(s, paint);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawCircle(handleX(s.right), handleY(s.bottom), 9 * density, paint);
@@ -77,13 +85,42 @@ class EditorView extends View {
     private float handleX(float x) { return Math.max(10 * density, Math.min(getWidth() - 10 * density, x)); }
     private float handleY(float y) { return Math.max(10 * density, Math.min(getHeight() - 10 * density, y)); }
 
+    private boolean pinch(MotionEvent e) {
+        float fx = (e.getX(0) + e.getX(1)) / 2, fy = (e.getY(0) + e.getY(1)) / 2;
+        float now = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
+        if (e.getActionMasked() == MotionEvent.ACTION_MOVE && pinched && span > 0) {
+            float next = Math.max(0.5f, Math.min(6, zoom * now / span));
+            float ratio = next / zoom;
+            // Keep the point between the fingers under them.
+            panX = fx - getWidth() / 2f - (focusX - getWidth() / 2f - panX) * ratio;
+            panY = fy - getHeight() / 2f - (focusY - getHeight() / 2f - panY) * ratio;
+            zoom = next;
+            placeCanvas();
+            invalidate();
+        }
+        pinched = true;
+        moving = resizing = false;
+        span = now;
+        focusX = fx;
+        focusY = fy;
+        return true;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (e.getPointerCount() >= 2) return pinch(e);
+        // After a pinch, wait for all fingers to lift so nothing moves by accident.
+        if (pinched && e.getActionMasked() != MotionEvent.ACTION_DOWN) return true;
         float x = (e.getX() - originX) / scale, y = (e.getY() - originY) / scale;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 JSONObject l = layer();
                 resizing = false;
+                moving = false;
+                dragging = false;
+                pinched = false;
+                downX = e.getX();
+                downY = e.getY();
                 if (l != null) {
                     RectF b = box(l);
                     resizing = Math.hypot(e.getX() - handleX(originX + b.right * scale),
@@ -111,6 +148,10 @@ class EditorView extends View {
             case MotionEvent.ACTION_MOVE: {
                 JSONObject l = layer();
                 if (l == null || (!moving && !resizing)) return true;
+                // Ignore tiny movements so a tap doesn't nudge a part.
+                if (!dragging && Math.hypot(e.getX() - downX, e.getY() - downY) < 6 * density)
+                    return true;
+                dragging = true;
                 try {
                     if (resizing) {
                         l.put("w", Math.max(8, l.optDouble("w") + x - lastX));

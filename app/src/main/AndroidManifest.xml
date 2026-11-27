@@ -5,14 +5,15 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
-    <application android:label="Music Widget" android:theme="@android:style/Theme.DeviceDefault">
+    <application android:label="Music Widget" android:theme="@style/App">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".EditorActivity" android:label="Edit widget" android:exported="false"/>
+        <activity android:name=".EditorActivity" android:label="Edit widget" android:exported="false"
+            android:windowSoftInputMode="adjustResize"/>
         <receiver android:name=".MusicWidgetProvider" android:label="Music 4 x 2" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
