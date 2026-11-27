@@ -13,11 +13,16 @@ class NowPlaying {
     String artist = "";
     Bitmap art;
     float progress;
+    boolean hasTrack;
+    /** Changes when the picture changes; each metadata read gives a new Bitmap object. */
+    int artId;
 
-    /** The current song, or a sample so previews work with nothing playing. */
-    static NowPlaying preview() {
-        NowPlaying n = from(MediaListener.instance == null ? null : MediaListener.instance.current());
-        if (n.art != null) return n;
+    /** The current or last played song, or a sample if nothing has played yet. */
+    static NowPlaying preview(android.content.Context context) {
+        NowPlaying last = MediaListener.instance == null ? LastPlayed.load(context)
+            : LastPlayed.resolve(context, MediaListener.instance.current());
+        if (last.art != null) return last;
+        NowPlaying n = new NowPlaying();
         n.art = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(n.art);
         c.drawColor(0xFFB8BEA6);
@@ -37,10 +42,24 @@ class NowPlaying {
         if (m == null) return n;
         CharSequence t = m.getText(MediaMetadata.METADATA_KEY_TITLE);
         CharSequence a = m.getText(MediaMetadata.METADATA_KEY_ARTIST);
-        if (t != null) n.title = t.toString();
+        if (t == null || t.length() == 0) return n;
+        n.title = t.toString();
+        n.hasTrack = true;
         if (a != null) n.artist = a.toString();
         n.art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (n.art == null) n.art = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (n.art == null) n.art = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        if (n.art != null) {
+            // A small software copy is cheap to draw, compare and save.
+            Bitmap soft = n.art.copy(Bitmap.Config.ARGB_8888, false);
+            float k = Math.min(1, 512f / Math.max(soft.getWidth(), soft.getHeight()));
+            n.art = Bitmap.createScaledBitmap(soft, Math.max(1, Math.round(soft.getWidth() * k)),
+                Math.max(1, Math.round(soft.getHeight() * k)), true);
+            Bitmap tiny = Bitmap.createScaledBitmap(n.art, 16, 16, true);
+            int[] pixels = new int[256];
+            tiny.getPixels(pixels, 0, 16, 0, 0, 16, 16);
+            n.artId = java.util.Arrays.hashCode(pixels);
+        }
         PlaybackState s = c.getPlaybackState();
         long length = m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         if (s != null && length > 0) {

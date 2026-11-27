@@ -52,9 +52,9 @@ public class MediaListener extends NotificationListenerService {
     }
 
     void refresh(boolean force) {
-        NowPlaying now = NowPlaying.from(current());
+        NowPlaying now = LastPlayed.resolve(this, current());
         String state = now.title + "|" + now.artist + "|" + (int) (now.progress * 200)
-            + "|" + (now.art != null);
+            + "|" + now.artId;
         if (force || !state.equals(lastState)) {
             lastState = state;
             MusicWidgetProvider.draw(this, now);

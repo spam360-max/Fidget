@@ -7,6 +7,8 @@ import android.appwidget.AppWidgetManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +18,8 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.*;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -26,9 +30,11 @@ public class MainActivity extends Activity {
     private float density;
     private TextView status;
     private boolean prompted;
+    private String exportKey;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) exportKey = state.getString("exportKey");
         density = getResources().getDisplayMetrics().density;
         LinearLayout root = column();
         int pad = (int) (16 * density);
@@ -46,6 +52,11 @@ public class MainActivity extends Activity {
         scroll.setFitsSystemWindows(true);
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("exportKey", exportKey);
     }
 
     // Also runs when returning from the editor, so previews stay current.
@@ -105,7 +116,7 @@ public class MainActivity extends Activity {
     private void showLibrary() {
         library.removeAllViews();
         List<String> keys = DesignStore.list(this);
-        NowPlaying song = NowPlaying.preview();
+        NowPlaying song = NowPlaying.preview(this);
         for (String key : keys) {
             TextView name = new TextView(this);
             name.setTextSize(18);
@@ -126,6 +137,8 @@ public class MainActivity extends Activity {
                 .setItems(MusicWidgetProvider.SIZE_NAMES,
                     (d, which) -> addToHome(key, MusicWidgetProvider.SIZES[which]))
                 .show()));
+            library.addView(button("Tap opens: " + appName(key), v -> chooseApp(key)));
+            library.addView(button("Export", v -> startExport(key)));
             LinearLayout row = new LinearLayout(this);
             row.addView(button("Edit", v -> startActivity(
                 new Intent(this, EditorActivity.class).putExtra("key", key))),
@@ -135,6 +148,68 @@ public class MainActivity extends Activity {
             row.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
             library.addView(row);
         }
+    }
+
+    private String appName(String key) {
+        try {
+            String chosen = DesignStore.load(this, key).optString("openApp");
+            if (chosen.isEmpty()) return "Nothing";
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(chosen, 0)).toString();
+        } catch (JSONException | PackageManager.NameNotFoundException e) {
+            return "App not found";
+        }
+    }
+
+    private void chooseApp(String key) {
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> apps = pm.queryIntentActivities(
+            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        apps.sort((a, b) -> a.loadLabel(pm).toString()
+            .compareToIgnoreCase(b.loadLabel(pm).toString()));
+        String[] names = new String[apps.size() + 1];
+        names[0] = "Nothing";
+        for (int i = 0; i < apps.size(); i++)
+            names[i + 1] = apps.get(i).loadLabel(pm).toString();
+        new AlertDialog.Builder(this)
+            .setTitle("Tapping this widget opens")
+            .setItems(names, (d, which) -> {
+                try {
+                    JSONObject design = DesignStore.load(this, key);
+                    if (which == 0) design.remove("openApp");
+                    else design.put("openApp", apps.get(which - 1).activityInfo.packageName);
+                    DesignStore.save(this, key, design.toString());
+                    MusicWidgetProvider.redraw(this);
+                    showLibrary();
+                } catch (JSONException e) {
+                    Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+
+    /** Asks where to save; the file is written in onActivityResult. */
+    private void startExport(String key) {
+        try {
+            String name = DesignStore.load(this, key).optString("name", "widget")
+                .replaceAll("[\\\\/:*?\"<>|]", "_");
+            exportKey = key;
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, name + ".json"), 2);
+        } catch (JSONException | android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "Could not export: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void finishExport(Uri uri) {
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            out.write(DesignStore.load(this, exportKey).toString(2)
+                .getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not export: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "Widget exported", Toast.LENGTH_SHORT).show();
     }
 
     private Bitmap render(JSONObject design, NowPlaying song) throws JSONException {
@@ -179,7 +254,12 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        if (request != 1 || result != RESULT_OK || data == null) return;
+        if (result != RESULT_OK || data == null) return;
+        if (request == 2) {
+            finishExport(data.getData());
+            return;
+        }
+        if (request != 1) return;
         DesignStore.list(this); // make sure the built-in design is in the library first
         ClipData many = data.getClipData();
         int count = many == null ? 1 : many.getItemCount(), added = 0;

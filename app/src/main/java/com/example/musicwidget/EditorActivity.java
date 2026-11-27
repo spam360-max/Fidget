@@ -47,7 +47,7 @@ public class EditorActivity extends Activity {
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         root.setPadding(pad, pad, pad, pad);
 
-        preview = new EditorView(this, design, NowPlaying.preview(), new EditorView.Listener() {
+        preview = new EditorView(this, design, NowPlaying.preview(this), new EditorView.Listener() {
             @Override public void onSelected(int index) { picker.setSelection(index); show(index); }
             @Override public void onResized() { show(selected); }
         });

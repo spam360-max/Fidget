@@ -60,7 +60,7 @@ public class MusicWidgetProvider extends AppWidgetProvider {
 
     static void redraw(Context c) {
         if (MediaListener.instance != null) MediaListener.instance.refresh(true);
-        else draw(c, new NowPlaying());
+        else draw(c, LastPlayed.load(c));
     }
 
     static void draw(Context c, NowPlaying now) {
@@ -95,11 +95,22 @@ public class MusicWidgetProvider extends AppWidgetProvider {
                 RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget);
                 views.setImageViewBitmap(R.id.canvas, bitmap);
                 placeControls(c, views, design, viewW, viewH);
+                // Taps outside the control areas land here.
+                views.setOnClickPendingIntent(R.id.canvas, openApp(c, design.optString("openApp")));
                 manager.updateAppWidget(id, views);
             } catch (Exception e) {
                 Log.e("MusicWidget", "Could not draw widget", e);
             }
         }
+    }
+
+    /** Opens the chosen app, or does nothing if none is chosen or it was uninstalled. */
+    private static PendingIntent openApp(Context c, String packageName) {
+        Intent launch = packageName.isEmpty() ? null
+            : c.getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launch == null) return button(c, "none");
+        return PendingIntent.getActivity(c, 0, launch,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** Pads the row of tap areas so it covers the design's "controls" layer. */
